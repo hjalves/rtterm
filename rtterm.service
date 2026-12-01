@@ -1,0 +1,28 @@
+[Unit]
+Description=rtterm: terminal-only server for rtty devices
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=rtterm
+Group=rtterm
+RuntimeDirectory=rtterm
+RuntimeDirectoryMode=0750
+ExecStart=/usr/local/bin/rtterm serve -listen :5912 -token-file /etc/rtterm/token -socket /run/rtterm/rtterm.sock -group rtterm
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
