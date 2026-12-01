@@ -1,0 +1,14 @@
+post_install() {
+	if [ ! -e /etc/rtterm/token ]; then
+		install -d -m 750 -g rtterm /etc/rtterm
+		(umask 027; od -An -N16 -tx1 /dev/urandom | tr -d ' \n' > /etc/rtterm/token; echo >> /etc/rtterm/token)
+		chown root:rtterm /etc/rtterm/token
+		echo ">>> A device token was created in /etc/rtterm/token: give it to your rtty devices (-t)."
+	fi
+	echo ">>> Add the users who may open terminals to the rtterm group: usermod -aG rtterm USER"
+	echo ">>> Then: systemctl enable --now rtterm"
+}
+
+post_upgrade() {
+	systemctl try-restart rtterm.service >/dev/null 2>&1 || true
+}

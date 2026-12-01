@@ -56,15 +56,27 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o rtt
 
 The only dependency is `golang.org/x/term`.
 
-## Install (systemd)
+## Install
+
+**Arch Linux:** the `PKGBUILD` builds the tagged release from GitHub:
+
+```sh
+makepkg -si                          # in a directory with PKGBUILD and rtterm.install
+sudo usermod -aG rtterm "$USER"      # who may open terminals (log in again)
+sudo systemctl enable --now rtterm
+```
+
+The package installs `/usr/bin/rtterm` and `rtterm.service`, and creates the `rtterm` user and group (sysusers.d). On first install it creates `/etc/rtterm/token` with a random token, readable by root and the `rtterm` group. To use an existing token, write it there instead.
+
+**Other systems:** build as above, then:
 
 ```sh
 sudo groupadd --system rtterm
-sudo useradd --system --gid rtterm --no-create-home --home-dir /nonexistent --shell /usr/bin/nologin rtterm
-sudo usermod -aG rtterm "$USER"          # who may open terminals (log in again)
-sudo install -m 755 rtterm /usr/local/bin/rtterm
+sudo useradd --system --gid rtterm --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin rtterm
+sudo usermod -aG rtterm "$USER"
+sudo install -m 755 rtterm /usr/bin/rtterm
 sudo install -d -m 750 -g rtterm /etc/rtterm
-openssl rand -hex 16 | sudo tee /etc/rtterm/token >/dev/null
+od -An -N16 -tx1 /dev/urandom | tr -d ' \n' | sudo tee /etc/rtterm/token >/dev/null
 sudo chown root:rtterm /etc/rtterm/token && sudo chmod 640 /etc/rtterm/token
 sudo install -m 644 rtterm.service /etc/systemd/system/
 sudo systemctl enable --now rtterm
