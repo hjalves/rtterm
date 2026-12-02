@@ -68,6 +68,17 @@ sudo systemctl enable --now rtterm
 
 The package installs `/usr/bin/rtterm` and `rtterm.service`, and creates the `rtterm` user and group (sysusers.d). On first install it creates `/etc/rtterm/token` with a random token, readable by root and the `rtterm` group. To use an existing token, write it there instead.
 
+**Debian, Ubuntu:** `packaging/deb/build-deb.sh [TAG] [ARCH]` builds a `.deb` of a release tag (default: the newest tag, `amd64`; also `arm64`, `armhf`). It needs `go`, `git` and `dpkg-deb`, and cross-compiles, so it can run on any machine:
+
+```sh
+packaging/deb/build-deb.sh v0.1.0 amd64      # rtterm_0.1.0-1_amd64.deb
+sudo apt install ./rtterm_0.1.0-1_amd64.deb
+sudo usermod -aG rtterm "$USER"
+sudo systemctl enable --now rtterm
+```
+
+It installs the same files and creates the user, group and token the same way. A fresh install doesn't enable or start the service; an upgrade restarts it if it's running; `apt purge` also removes `/etc/rtterm`.
+
 **Other systems:** build as above, then:
 
 ```sh
