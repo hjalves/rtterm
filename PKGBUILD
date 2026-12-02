@@ -1,7 +1,7 @@
 # Maintainer: hjalves
 pkgname=rtterm
-pkgver=0.1.0
-pkgrel=2
+pkgver=0.2.0
+pkgrel=1
 pkgdesc="Terminal-only server for rtty devices: their terminal in your own terminal, no web interface"
 arch=('x86_64' 'aarch64' 'armv7h')
 url="https://github.com/hjalves/rtterm"
