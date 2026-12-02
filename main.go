@@ -3,11 +3,13 @@
 //	rtterm serve [-listen :5912] [-token-file FILE] [-socket PATH] [-group NAME]
 //	rtterm list
 //	rtterm connect DEVICE
+//	rtterm nc DEVICE HOST:PORT
 //
 // Devices (rtty 9.x) connect to "serve" over TCP, as to rttys. "list" and
 // "connect" talk to the daemon over a local Unix socket, so remote use goes
-// through SSH: ssh host rtterm connect DEVICE. There's no web interface, and
-// only terminals are relayed: no commands, files, proxies or serial ports.
+// through SSH: ssh host rtterm connect DEVICE. "nc" relays one TCP connection
+// that the device opens (e.g. to its own SSH server), as an SSH ProxyCommand.
+// There's no web interface, and no commands, files, HTTP proxy or serial ports.
 package main
 
 import (
@@ -24,6 +26,9 @@ func usage() {
   rtterm serve [-listen :5912] [-token-file FILE] [-socket PATH] [-group NAME]
   rtterm list [-socket PATH]
   rtterm connect [-socket PATH] DEVICE    ("~." at the start of a line disconnects)
+  rtterm nc [-socket PATH] DEVICE HOST:PORT
+                                          (stdin/stdout to a TCP connection from the device;
+                                           e.g. ProxyCommand ssh SERVER rtterm nc DEVICE 127.0.0.1:22)
 `)
 	os.Exit(2)
 }
@@ -52,6 +57,12 @@ func main() {
 			usage()
 		}
 		err = connect(*sock, fs.Arg(0))
+	case "nc":
+		fs.Parse(os.Args[2:])
+		if fs.NArg() != 2 {
+			usage()
+		}
+		err = nc(*sock, fs.Arg(0), fs.Arg(1))
 	default:
 		usage()
 	}

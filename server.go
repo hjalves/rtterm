@@ -65,6 +65,7 @@ type device struct {
 
 	mu       sync.Mutex
 	sessions map[string]*session
+	tcpConns map[string]*tcpConn
 	ignored  map[byte]bool
 }
 
@@ -114,7 +115,7 @@ func (srv *server) handleDevice(conn net.Conn) {
 		return
 	}
 	d := &device{info: ri, addr: addr, since: time.Now(), conn: conn,
-		sessions: map[string]*session{}, ignored: map[byte]bool{}}
+		sessions: map[string]*session{}, tcpConns: map[string]*tcpConn{}, ignored: map[byte]bool{}}
 
 	reject := func(code byte, msg string) {
 		log.Printf("device '%s' from %s refused: %s", ri.id, addr, msg)
@@ -151,11 +152,14 @@ func (srv *server) handleDevice(conn net.Conn) {
 		}
 		srv.mu.Unlock()
 		d.mu.Lock()
-		ss := d.sessions
-		d.sessions = map[string]*session{}
+		ss, tcs := d.sessions, d.tcpConns
+		d.sessions, d.tcpConns = map[string]*session{}, map[string]*tcpConn{}
 		d.mu.Unlock()
 		for _, s := range ss {
 			s.end(fmt.Sprintf("Device %s disconnected.", ri.id))
+		}
+		for _, c := range tcs {
+			c.end(fmt.Sprintf("Device %s disconnected.", ri.id))
 		}
 		log.Printf("device '%s' (%s) disconnected", ri.id, addr)
 	}()
@@ -210,6 +214,11 @@ func (srv *server) handleDevice(conn net.Conn) {
 				d.removeSession(sid)
 				s.end(fmt.Sprintf("Connection to %s closed.", ri.id))
 			}
+		case msgTCP:
+			if err := d.handleTCPMsg(data); err != nil {
+				log.Printf("device '%s': %v", ri.id, err)
+				return
+			}
 		default:
 			if !d.ignored[typ] {
 				log.Printf("device '%s': ignoring %s messages (not supported)", ri.id, msgNames[typ])
@@ -263,6 +272,11 @@ func (srv *server) handleClient(conn net.Conn) {
 		cols, _ := strconv.Atoi(f[2])
 		rows, _ := strconv.Atoi(f[3])
 		srv.connect(conn, r, f[1], cols, rows)
+	case "nc":
+		if len(f) != 3 {
+			return
+		}
+		srv.nc(conn, r, f[1], f[2])
 	}
 }
 

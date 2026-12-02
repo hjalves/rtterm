@@ -16,6 +16,17 @@ root@router:~#
 
 From another machine, go through SSH: `ssh -t server rtterm connect router`. SSH then handles who may open terminals, and protects that half of the path.
 
+**Or real SSH to the device, through rtty:** `rtterm nc DEVICE HOST:PORT` relays one TCP connection opened by the device, for use as SSH's `ProxyCommand`:
+
+```
+# ~/.ssh/config
+Host router
+    User root
+    ProxyCommand ssh server rtterm nc router 127.0.0.1:22
+```
+
+Then `ssh router`, `scp file router:/tmp/`, `ssh -L 8080:127.0.0.1:80 router` (the device's web interface at http://localhost:8080/), `ssh -D 1080 router` (a SOCKS proxy into the device's network). Everything inside is SSH, encrypted end to end and checked against the device's host key, even though the rtty link itself has no TLS.
+
 ## How it works
 
 ```
@@ -25,7 +36,8 @@ your terminal ── rtterm connect ── Unix socket ── rtterm serve ◀�
 - **`rtterm serve`** accepts rtty devices over TCP, as rttys does (same port, token and protocol), and keeps their connections.
 - **`rtterm connect DEVICE`** and **`rtterm list`** talk to the daemon over a local Unix socket. Only its owner and the group given with `-group` can use it.
 - **The terminal:** the device runs its login program (`login`, found on the device's `PATH`) on a pseudo-terminal, so a password is needed. rtterm passes your keystrokes, output and window size. `~.` at the start of a line disconnects, as in ssh; `~~` sends a `~`.
-- **Nothing else:** rtterm never sends commands, files, proxy or serial requests, and ignores those messages from devices. There's no web interface.
+- **`rtterm nc DEVICE HOST:PORT`** asks the device to open a TCP connection to `HOST:PORT` (an IPv4 address, or `localhost`) and relays it to its standard input and output, with rtty's flow control. Messages go to standard error only, so it works as SSH's `ProxyCommand`. Its usual target is the device's own SSH server: the device's SSH server must listen on `127.0.0.1` (OpenWrt's dropbear doesn't when it's limited to an interface such as `lan`).
+- **Nothing else:** rtterm never sends commands, files, HTTP proxy or serial requests, and ignores those messages from devices. There's no web interface.
 
 ## Protocol
 
@@ -42,6 +54,7 @@ It implements the terminal part of rtty's device protocol, version 6 (rtty 9.x);
 | winsize | server → device | session ID, columns (2 bytes), rows (2 bytes) |
 | ack | server → device | session ID, bytes received (2 bytes). rtty pauses a terminal after 4 KB unacknowledged |
 | logout | both ways | session ID |
+| tcp | both ways | connection ID (32 bytes), operation, data. Operations: open (server → device: IPv4 address, port), open result (0 = connected), data (≤ 32 KB), half-close, close, ack (bytes delivered, 4 bytes). At most 256 KB unacknowledged in flight each way |
 
 rtty closes a terminal after 10 minutes without activity, and allows 10 at a time.
 
@@ -102,7 +115,12 @@ On the device, start rtty with the same token: `rtty -a -h SERVER -p 5912 -I DEV
 - **No TLS yet.** The link between devices and rtterm is plain TCP, as with rtty built without TLS: the terminal session, including the password typed at the login prompt, can be read on the way. Use it on a trusted network, or over a VPN or SSH tunnel.
 - **Token:** devices must present the token (`-token-file`). Without one, any rtty can register under any ID. A device that reconnects with an ID already in use replaces the old connection.
 - **Login on the device:** keep rtty running `login` (no `-f` or `--shell`), so a terminal always needs the device's password.
-- **Stock rtty does more than terminals.** For rttys it also runs remote commands as any user without a password, opens serial ports and proxies HTTP/TCP. rtterm never asks for those, but anyone who can pose as the server could. Without TLS, that means anyone who can intercept the connection. Consider a build of rtty with those features disabled.
+- **Stock rtty does more than terminals.** For rttys it also runs remote commands as any user without a password, opens serial ports, proxies HTTP and opens TCP connections anywhere the device can reach, all without a login on the device. rtterm only asks for terminals and, with `nc`, TCP connections, but anyone who can pose as the server could ask for the rest. Without TLS, that means anyone who can intercept the connection. Consider a build of rtty that disables commands, serial and HTTP, and only allows TCP to the device's own SSH server (`127.0.0.1:22`), which has its own login.
+- **With `nc` and SSH**, only SSH's encrypted traffic crosses the rtty link, and SSH checks the device's host key, so the missing TLS no longer exposes the session or the password.
+
+## Old SSH servers
+
+OpenWrt releases before 2019 or so ship a dropbear that only offers algorithms modern OpenSSH disables by default. Add to the `Host` entry: `KexAlgorithms diffie-hellman-group14-sha1` and `HostKeyAlgorithms ssh-rsa` (and `PubkeyAcceptedAlgorithms +ssh-rsa` for keys). Plain `ssh` fails without them, with no clear message when it goes through a `ProxyCommand`.
 
 ## Test
 

@@ -151,3 +151,56 @@ func connect(sock, id string) error {
 	fmt.Fprintf(os.Stderr, "\r\n%s\r\n", msg)
 	return nil
 }
+
+// nc relays standard input and output to one TCP connection that the device
+// opens to HOST:PORT (an IPv4 address or localhost), like nc or ssh -W.
+// Meant as an SSH ProxyCommand. Messages go to standard error only.
+func nc(sock, id, target string) error {
+	c, err := net.Dial("unix", sock)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	fmt.Fprintf(c, "nc %s %s\n", id, target)
+
+	status := make(chan string, 1)
+	go func() {
+		msg := ""
+		for {
+			typ, data, err := readMsg(c)
+			if err != nil {
+				break
+			}
+			switch typ {
+			case cliData:
+				if _, err := os.Stdout.Write(data); err != nil {
+					c.Close()
+				}
+			case cliEOF:
+				os.Stdout.Close()
+			case cliStatus:
+				msg = string(data)
+			}
+		}
+		status <- msg
+	}()
+
+	go func() {
+		buf := make([]byte, 32*1024)
+		for {
+			n, err := os.Stdin.Read(buf)
+			if n > 0 && sendFrame(c, cliData, buf[:n]) != nil {
+				return
+			}
+			if err != nil {
+				sendFrame(c, cliEOF, nil)
+				return
+			}
+		}
+	}()
+
+	if msg := <-status; msg != "" {
+		return fmt.Errorf("%s", msg)
+	}
+	return nil
+}

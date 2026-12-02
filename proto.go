@@ -119,10 +119,28 @@ func parseRegister(data []byte) (*registerInfo, error) {
 	return ri, nil
 }
 
-// Client side: the local socket between "rtterm connect" and the daemon uses
-// the same framing, with its own types.
+// TCP forwarding (msgTCP): a 32-byte connection ID, an operation and its data.
 const (
-	cliData    = 1 // terminal bytes, either way
+	tcpOpen       = 0 // server -> device: IPv4 address (4 bytes), port (2 bytes)
+	tcpOpenResult = 1 // device -> server: tcpOpenOK or tcpOpenFailed
+	tcpData       = 2 // either way, up to tcpMaxData bytes
+	tcpCloseWrite = 3 // either way: no more data from this side
+	tcpClose      = 4 // either way: abort
+	tcpAck        = 5 // either way: bytes delivered (4 bytes, big endian)
+
+	tcpOpenOK     = 0
+	tcpOpenFailed = 1
+
+	tcpIDLen   = 32
+	tcpMaxData = 32 * 1024
+	tcpWindow  = 256 * 1024 // unacknowledged bytes allowed in flight, each way
+)
+
+// Client side: the local socket between the rtterm client commands and the
+// daemon uses the same framing, with its own types.
+const (
+	cliData    = 1 // terminal or stream bytes, either way
 	cliWinsize = 2 // client -> daemon: cols (2 bytes), rows (2 bytes)
 	cliStatus  = 3 // daemon -> client: a text line for the user (then the daemon closes)
+	cliEOF     = 4 // nc, either way: no more data from this side
 )
